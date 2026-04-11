@@ -1,121 +1,276 @@
 import 'package:flutter/material.dart';
+import 'vpn_channel.dart';
 
 void main() {
-  runApp(const MyApp());
+  runApp(const MtsSyncApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class MtsSyncApp extends StatelessWidget {
+  const MtsSyncApp({Key? key}) : super(key: key);
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'MTS Sync',
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        primarySwatch: Colors.blue,
+        useMaterial3: true,
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const HomeScreen(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({Key? key}) : super(key: key);
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _HomeScreenState extends State<HomeScreen> {
+  bool _isConnected = false;
+  String _status = 'Disconnected';
+  late String _vpnState;
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  final _serverController = TextEditingController(
+    text: 'your-vpn-server.com:51820',
+  );
+  final _privateKeyController = TextEditingController();
+  final _publicKeyController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _checkStatus();
+    _listenToStateChanges();
+  }
+
+  @override
+  void dispose() {
+    _serverController.dispose();
+    _privateKeyController.dispose();
+    _publicKeyController.dispose();
+    super.dispose();
+  }
+
+  void _checkStatus() async {
+    try {
+      final status = await VpnChannel.status();
+      setState(() {
+        _isConnected = status['running'] as bool? ?? false;
+        _status = _isConnected ? 'Connected' : 'Disconnected';
+      });
+    } catch (e) {
+      print('Error checking status: $e');
+    }
+  }
+
+  void _listenToStateChanges() {
+    VpnChannel.stateStream.listen(
+      (event) {
+        setState(() {
+          _vpnState = event['state'] as String? ?? 'UNKNOWN';
+          if (_vpnState == 'UP') {
+            _status = 'Connected';
+            _isConnected = true;
+          } else if (_vpnState == 'DOWN') {
+            _status = 'Disconnected';
+            _isConnected = false;
+          }
+        });
+      },
+      onError: (error) {
+        print('VPN state stream error: $error');
+      },
+    );
+  }
+
+  Future<void> _toggleVpn() async {
+    if (_isConnected) {
+      await _disconnect();
+    } else {
+      await _connect();
+    }
+  }
+
+  Future<void> _connect() async {
+    if (_privateKeyController.text.isEmpty ||
+        _publicKeyController.text.isEmpty ||
+        _serverController.text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill all fields')),
+      );
+      return;
+    }
+
+    try {
+      setState(() => _status = 'Connecting...');
+
+      final config = {
+        'privateKey': _privateKeyController.text.trim(),
+        'peerPublicKey': _publicKeyController.text.trim(),
+        'endpoint': _serverController.text.trim(),
+        'jc': '4',
+        'jMin': '40',
+        'jMax': '70',
+      };
+
+      await VpnChannel.start(config);
+
+      setState(() {
+        _isConnected = true;
+        _status = 'Connected';
+      });
+    } catch (e) {
+      setState(() => _status = 'Error: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Connection failed: $e')),
+      );
+    }
+  }
+
+  Future<void> _disconnect() async {
+    try {
+      setState(() => _status = 'Disconnecting...');
+      await VpnChannel.stop();
+      setState(() {
+        _isConnected = false;
+        _status = 'Disconnected';
+      });
+    } catch (e) {
+      setState(() => _status = 'Error: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Disconnection failed: $e')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: const Text('MTS Sync'),
+        centerTitle: true,
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            // Status display
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Text(
+                      _status,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color:
+                            _isConnected ? Colors.green : Colors.grey.shade400,
+                      ),
+                      child: Icon(
+                        _isConnected ? Icons.check : Icons.close,
+                        color: Colors.white,
+                        size: 40,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Configuration inputs
+            TextField(
+              controller: _serverController,
+              decoration: const InputDecoration(
+                labelText: 'VPN Server',
+                hintText: 'server.com:51820',
+                border: OutlineInputBorder(),
+              ),
+              enabled: !_isConnected,
+            ),
+            const SizedBox(height: 16),
+
+            TextField(
+              controller: _privateKeyController,
+              decoration: const InputDecoration(
+                labelText: 'Private Key',
+                hintText: 'Base64 encoded...',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 3,
+              enabled: !_isConnected,
+            ),
+            const SizedBox(height: 16),
+
+            TextField(
+              controller: _publicKeyController,
+              decoration: const InputDecoration(
+                labelText: 'Server Public Key',
+                hintText: 'Base64 encoded...',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 3,
+              enabled: !_isConnected,
+            ),
+            const SizedBox(height: 24),
+
+            // Connect/Disconnect button
+            ElevatedButton(
+              onPressed: _toggleVpn,
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                backgroundColor: _isConnected ? Colors.red : Colors.green,
+              ),
+              child: Text(
+                _isConnected ? 'Disconnect' : 'Connect',
+                style: const TextStyle(fontSize: 16, color: Colors.white),
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // Info
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.shade50,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'How to get keys:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '1. Set up AmneziaWG 2.0 on your VPS\n'
+                    '2. Generate client keys using wg-quick or amnesiawg-tools\n'
+                    '3. Paste the Base64-encoded keys above\n'
+                    '4. Server address: your-vps-ip:port',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Status: $_status',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }

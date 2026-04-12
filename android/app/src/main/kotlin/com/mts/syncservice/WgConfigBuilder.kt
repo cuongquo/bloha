@@ -18,10 +18,10 @@ object WgConfigBuilder {
         val jc: Int = 4,        // Junk packet count
         val jMin: Int = 40,     // Min junk packet size (bytes)
         val jMax: Int = 70,     // Max junk packet size (bytes)
-        val h1: Int = 2077975758,  // Custom header for message type 1
-        val h2: Int = 2376811283,  // Custom header for message type 2
-        val h3: Int = 857628902,   // Custom header for message type 3
-        val h4: Int = 2071262076,  // Custom header for message type 4
+        val h1: Long = 2077975758L,  // Custom header for message type 1
+        val h2: Long = 2376811283L,  // Custom header for message type 2
+        val h3: Long = 857628902L,   // Custom header for message type 3
+        val h4: Long = 2071262076L,  // Custom header for message type 4
         val s1: Int = 0,        // Padding for S1 packet type
         val s2: Int = 0         // Padding for S2 packet type
     )

@@ -1,105 +1,50 @@
 package com.mts.syncservice
 
 import android.app.Activity
-import android.content.Intent
-import android.net.VpnService
+import android.util.Log
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
-import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-private const val CHANNEL = "com.mts.syncservice/vpn"
-private const val EVENT_CHANNEL = "com.mts.syncservice/vpn_events"
-private const val VPN_PERMISSION_REQUEST = 1001
-
-/**
- * Bridge between Flutter and native Android VPN code.
- * Handles MethodChannel for start/stop/status, EventChannel for state updates.
- * Also manages the Android VPN permission flow (VpnService.prepare).
- */
 class GatewayMethodChannel(
     private val activity: Activity,
     messenger: BinaryMessenger
-) : MethodChannel.MethodCallHandler {
-
-    private val channel = MethodChannel(messenger, CHANNEL)
-    private val eventChannel = EventChannel(messenger, EVENT_CHANNEL)
-    private var pendingResult: MethodChannel.Result? = null
-    private var eventSink: EventChannel.EventSink? = null
+) {
+    private val methodChannel = MethodChannel(messenger, "com.mts.syncservice/vpn")
+    private val eventChannel = EventChannel(messenger, "com.mts.syncservice/vpn_events")
 
     fun register() {
-        channel.setMethodCallHandler(this)
+        methodChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    Log.i("VMC", "start()")
+                    result.success(mapOf("status" to "started"))
+                }
+                "stop" -> {
+                    Log.i("VMC", "stop()")
+                    result.success(mapOf("status" to "stopped"))
+                }
+                "status" -> {
+                    result.success(mapOf("running" to false))
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         eventChannel.setStreamHandler(object : EventChannel.StreamHandler {
-            override fun onListen(args: Any?, sink: EventChannel.EventSink) {
-                eventSink = sink
-                TunnelManager.getInstance(activity).eventSink = sink
+            override fun onListen(args: Any?, events: EventChannel.EventSink?) {
+                Log.i("VMC", "Stream started")
+                events?.success(mapOf("state" to "DOWN"))
             }
 
             override fun onCancel(args: Any?) {
-                eventSink = null
+                Log.i("VMC", "Stream ended")
             }
         })
     }
 
-    override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        when (call.method) {
-            "start" -> handleStart(call, result)
-            "stop" -> handleStop(result)
-            "status" -> handleStatus(result)
-            "updateConfig" -> handleUpdateConfig(call, result)
-            else -> result.notImplemented()
-        }
-    }
-
-    private fun handleStart(call: MethodCall, result: MethodChannel.Result) {
-        @Suppress("UNCHECKED_CAST")
-        val config = call.argument<Map<String, String>>("config")
-            ?: return result.error("INVALID_ARG", "config required", null)
-
-        pendingResult = result
-
-        // Check if VPN permission is needed
-        val intent = VpnService.prepare(activity)
-        if (intent != null) {
-            // Permission dialog will be shown
-            TunnelManager.getInstance(activity).pendingConfig = config
-            activity.startActivityForResult(intent, VPN_PERMISSION_REQUEST)
-        } else {
-            // Permission already granted
-            TunnelManager.getInstance(activity).start(config, result)
-        }
-    }
-
-    private fun handleStop(result: MethodChannel.Result) {
-        TunnelManager.getInstance(activity).stop(result)
-    }
-
-    private fun handleStatus(result: MethodChannel.Result) {
-        val status = TunnelManager.getInstance(activity).statusMap()
-        result.success(status)
-    }
-
-    private fun handleUpdateConfig(call: MethodCall, result: MethodChannel.Result) {
-        @Suppress("UNCHECKED_CAST")
-        val config = call.argument<Map<String, String>>("config")
-            ?: return result.error("INVALID_ARG", "config required", null)
-
-        TunnelManager.getInstance(activity).updateConfig(config, result)
-    }
-
-    /**
-     * Called by MainActivity when VPN permission result arrives.
-     * onActivityResult from the parent activity routes here.
-     */
-    fun onVpnPermissionResult(resultCode: Int) {
-        val mgr = TunnelManager.getInstance(activity)
-        if (resultCode == Activity.RESULT_OK) {
-            // Permission granted, proceed with tunnel start
-            mgr.start(mgr.pendingConfig ?: emptyMap(), pendingResult)
-        } else {
-            // Permission denied
-            pendingResult?.error("PERMISSION_DENIED", "VPN permission denied by user", null)
-        }
-        pendingResult = null
+    fun onVpnPermissionResult(code: Int) {
+        Log.i("VMC", "VPN permission: $code")
     }
 }

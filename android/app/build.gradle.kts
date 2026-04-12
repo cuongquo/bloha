@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.mts.syncservice"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     compileOptions {
@@ -25,6 +25,21 @@ android {
         targetSdk = 35
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Enable C++17 for NDK
+        externalNativeBuild {
+            cmake {
+                cppFlags("-std=c++17", "-fexceptions", "-frtti")
+                arguments("-DANDROID_PLATFORM=android-26")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {
@@ -37,19 +52,13 @@ android {
             )
         }
     }
-
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = false
-        }
-    }
 }
 
 dependencies {
-    implementation(project(":tunnel"))
+    // TODO: Re-enable when amneziawg-android gradle is fixed
+    // implementation(project(":tunnel"))
+
+    // Standard networking libraries
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("commons-net:commons-net:3.10.0")
 }

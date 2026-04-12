@@ -24,5 +24,6 @@ plugins {
 }
 
 include(":app")
-include(":tunnel")
-project(":tunnel").projectDir = file("../amneziawg-android/tunnel")
+// TODO: Include :tunnel when amneziawg-android gradle setup is fixed
+// include(":tunnel")
+// project(":tunnel").projectDir = file("../amneziawg-android/tunnel")
